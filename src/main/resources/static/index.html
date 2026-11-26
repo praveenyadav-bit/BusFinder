@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>BusFinder - Compare Bus Fares</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            background: #f5f7fb;
+            color: #222;
+        }
+
+        header {
+            background: #102a43;
+            color: white;
+            padding: 20px 8%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .logo {
+            font-size: 27px;
+            font-weight: bold;
+        }
+
+        .logo span {
+            color: #36c2cf;
+        }
+
+        nav a {
+            color: white;
+            text-decoration: none;
+            margin-left: 25px;
+            font-size: 15px;
+        }
+
+        nav a:hover {
+            color: #36c2cf;
+        }
+
+        .hero {
+            background: linear-gradient(135deg, #102a43, #176b87);
+            color: white;
+            text-align: center;
+            padding: 75px 20px 100px;
+        }
+
+        .hero h1 {
+            font-size: 42px;
+            margin-bottom: 15px;
+        }
+
+        .hero p {
+            font-size: 17px;
+        }
+
+        /* SEARCH FORM */
+
+        .search-box {
+            background: white;
+            max-width: 1100px;
+            margin: -55px auto 50px;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 5px 25px rgba(0,0,0,0.12);
+            display: grid;
+            grid-template-columns: repeat(3, 1fr) auto;
+            gap: 18px;
+            align-items: end;
+            position: relative;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            text-align: left;
+            min-width: 0;
+        }
+
+        .input-group label {
+            font-weight: bold;
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+
+        .input-group input {
+            padding: 14px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            font-size: 15px;
+            width: 100%;
+        }
+
+        .input-group input:focus {
+            outline: none;
+            border-color: #176b87;
+        }
+
+        .search-button {
+            background: #00a6a6;
+            color: white;
+            border: none;
+            padding: 15px 22px;
+            border-radius: 6px;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .search-button:hover {
+            background: #008b8b;
+        }
+
+        .search-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        /* MAIN DESTINATION DROPDOWN */
+
+        .autocomplete-container {
+            position: relative;
+            width: 100%;
+        }
+
+        .suggestions {
+            display: none;
+            position: absolute;
+            top: 100%;
+            left: 0;
+            width: 100%;
+            max-height: 250px;
+            overflow-y: auto;
+            background: white;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            z-index: 1000;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.15);
+        }
+
+        .suggestion-item {
+            padding: 13px;
+            cursor: pointer;
+            border-bottom: 1px solid #eee;
+            font-size: 14px;
+        }
+
+        .suggestion-item:hover,
+        .suggestion-item.active {
+            background: #e8f5f7;
+            color: #176b87;
+        }
+
+        .no-suggestion {
+            padding: 13px;
+            color: #777;
+            font-size: 13px;
+        }
+
+        /* CONTENT */
+
+        .section {
+            padding: 45px 8%;
+            text-align: center;
+        }
+
+        .section h2 {
+            font-size: 30px;
+            margin-bottom: 25px;
+            color: #102a43;
+        }
+
+        .features {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 25px;
+        }
+
+        .card {
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 3px 15px rgba(0,0,0,0.06);
+            margin-bottom: 15px;
+            text-align: left;
+        }
+
+        .card h3 {
+            color: #176b87;
+            margin-bottom: 12px;
+        }
+
+        .card p {
+            line-height: 1.6;
+            color: #555;
+            margin-bottom: 7px;
+        }
+
+        #busResults {
+            max-width: 900px;
+            margin: auto;
+        }
+
+        .status-message {
+            background: white;
+            padding: 25px;
+            border-radius: 8px;
+            color: #555;
+        }
+
+        .bus-card {
+            border-left: 5px solid #00a6a6;
+        }
+
+        .notice {
+            font-size: 13px;
+            color: #666;
+            margin-top: 20px;
+        }
+
+        footer {
+            background: #102a43;
+            color: white;
+            text-align: center;
+            padding: 25px;
+            margin-top: 40px;
+        }
+
+        @media(max-width: 850px) {
+            .search-box {
+                grid-template-columns: 1fr 1fr;
+            }
+
+            .features {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media(max-width: 550px) {
+            header {
+                flex-direction: column;
+                gap: 18px;
+            }
+
+            nav a {
+                margin: 0 8px;
+            }
+
+            .hero h1 {
+                font-size: 30px;
+            }
+
+            .search-box {
+                grid-template-columns: 1fr;
+                margin-left: 15px;
+                margin-right: 15px;
+            }
+        }
+    </style>
+
+</head>
+
+<body>
+
+    <!-- HEADER -->
+
+    <header>
+
+        <div class="logo">
+            Bus<span>Finder</span>
+        </div>
+
+        <nav>
+            <a href="#home">Home</a>
+            <a href="#results">Search Results</a>
+            <a href="#about">About</a>
+        </nav>
+
+    </header>
+
+
+    <!-- HERO -->
+
+    <section class="hero" id="home">
+
+        <h1>Find Your Bus. Compare Your Fare.</h1>
+
+        <p>
+            Discover bus journeys and compare travel options in one place.
+        </p>
+
+    </section>
+
+
+    <!-- SEARCH FORM -->
+
+    <section class="search-box">
+
+        <div class="input-group">
+
+            <label for="from">From</label>
+
+            <div class="autocomplete-container">
+
+                <input
+                    type="text"
+                    id="from"
+                    placeholder="Select starting location"
+                    autocomplete="off">
+
+                <div id="fromSuggestions" class="suggestions"></div>
+
+            </div>
+
+        </div>
+
+
+        <div class="input-group">
+
+            <label for="to">To</label>
+
+            <div class="autocomplete-container">
+
+                <input
+                    type="text"
+                    id="to"
+                    placeholder="Select destination"
+                    autocomplete="off">
+
+                <div id="toSuggestions" class="suggestions"></div>
+
+            </div>
+
+        </div>
+
+
+        <div class="input-group">
+
+            <label for="travelDate">Travel Date</label>
+
+            <input
+                type="date"
+                id="travelDate"
+                required>
+
+        </div>
+
+
+        <button
+            type="button"
+            class="search-button"
+            id="searchButton"
+            onclick="searchBuses()">
+
+            Search Buses
+
+        </button>
+
+    </section>
+
+
+    <!-- RESULTS -->
+
+    <section class="section" id="results">
+
+        <h2>Available TGSRTC Buses</h2>
+
+        <div id="busResults">
+
+            <div class="status-message">
+                Select your source, destination and travel date to search.
+            </div>
+
+        </div>
+
+        <p class="notice">
+            Contains data provided by TGSRTC.
+            Live seat availability and ticket prices are not currently provided.
+        </p>
+
+    </section>
+
+
+    <!-- FEATURES -->
+
+    <section class="section" id="features">
+
+        <h2>Why Choose BusFinder?</h2>
+
+        <div class="features">
+
+            <div class="card">
+                <h3>Compare Buses</h3>
+                <p>Discover scheduled bus journeys.</p>
+            </div>
+
+            <div class="card">
+                <h3>Save Time</h3>
+                <p>Search journeys using one convenient platform.</p>
+            </div>
+
+            <div class="card">
+                <h3>Easy Search</h3>
+                <p>Find your travel destinations quickly.</p>
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- ABOUT -->
+
+    <section class="section" id="about">
+
+        <h2>About BusFinder</h2>
+
+        <p>
+            BusFinder helps travellers discover bus schedules
+            and compare travel options in one place.
+        </p>
+
+        <p class="notice">
+            Contains data provided by TGSRTC.
+        </p>
+
+    </section>
+
+
+    <!-- FOOTER -->
+
+    <footer>
+        <p>© 2026 BusFinder. All rights reserved.</p>
+    </footer>
+
+
+    <script>
+
+        // =====================================
+        // MAIN DESTINATION LIST
+        // =====================================
+
+        const mainDestinations = [
+
+            "Ameerpet",
+            "Attapur",
+            "Bachupally",
+            "Banjara Hills",
+            "Bowenpally",
+            "Chandanagar",
+            "Charminar",
+            "Dilsukhnagar",
+            "Financial District",
+            "Gachibowli",
+            "Hafeezpet",
+            "Hayathnagar",
+            "Hitech City",
+            "Hyderabad",
+            "JBS",
+            "Jubilee Hills",
+            "Kachiguda",
+            "Kompally",
+            "Kondapur",
+            "Kukatpally",
+            "LB Nagar",
+            "Madhapur",
+            "Mehdipatnam",
+            "Miyapur",
+            "MGBS",
+            "Nagole",
+            "Nampally",
+            "Patancheru",
+            "Punjagutta",
+            "Secunderabad",
+            "Shamshabad",
+            "SR Nagar",
+            "Uppal"
+        ].sort((a, b) => a.localeCompare(b));
+
+
+        // =====================================
+        // AUTOCOMPLETE SETUP
+        // =====================================
+
+        const locationFields = [
+
+            {
+                input: document.getElementById("from"),
+                dropdown: document.getElementById("fromSuggestions")
+            },
+
+            {
+                input: document.getElementById("to"),
+                dropdown: document.getElementById("toSuggestions")
+            }
+
+        ];
+
+
+        function showSuggestions(input, dropdown) {
+
+            const searchText = input.value.trim().toLowerCase();
+
+            dropdown.innerHTML = "";
+
+            if (!searchText) {
+
+                dropdown.style.display = "none";
+
+                return;
+
+            }
+
+            const matches = mainDestinations.filter(location =>
+                location.toLowerCase().startsWith(searchText)
+            );
+
+            if (matches.length === 0) {
+
+                const message = document.createElement("div");
+
+                message.className = "no-suggestion";
+
+                message.textContent = "No matching main destination found.";
+
+                dropdown.appendChild(message);
+
+                dropdown.style.display = "block";
+
+                return;
+
+            }
+
+            matches.forEach(location => {
+
+                const item = document.createElement("div");
+
+                item.className = "suggestion-item";
+
+                item.textContent = location;
+
+                item.addEventListener("mousedown", event => {
+
+                    event.preventDefault();
+
+                    input.value = location;
+
+                    dropdown.style.display = "none";
+
+                });
+
+                dropdown.appendChild(item);
+
+            });
+
+            dropdown.style.display = "block";
+
+        }
+
+
+        // =====================================
+        // KEYBOARD NAVIGATION
+        // =====================================
+
+        locationFields.forEach(field => {
+
+            let selectedIndex = -1;
+
+            field.input.addEventListener("input", () => {
+
+                selectedIndex = -1;
+
+                showSuggestions(
+                    field.input,
+                    field.dropdown
+                );
+
+            });
+
+            field.input.addEventListener("focus", () => {
+
+                showSuggestions(
+                    field.input,
+                    field.dropdown
+                );
+
+            });
+
+            field.input.addEventListener("keydown", event => {
+
+                const items = field.dropdown.querySelectorAll(
+                    ".suggestion-item"
+                );
+
+                if (event.key === "ArrowDown" && items.length > 0) {
+
+                    event.preventDefault();
+
+                    selectedIndex = Math.min(
+                        selectedIndex + 1,
+                        items.length - 1
+                    );
+
+                    updateActiveItem(items, selectedIndex);
+
+                }
+
+                else if (event.key === "ArrowUp" && items.length > 0) {
+
+                    event.preventDefault();
+
+                    selectedIndex = Math.max(
+                        selectedIndex - 1,
+                        0
+                    );
+
+                    updateActiveItem(items, selectedIndex);
+
+                }
+
+                else if (event.key === "Enter" && selectedIndex >= 0) {
+
+                    if (items[selectedIndex]) {
+
+                        event.preventDefault();
+
+                        field.input.value =
+                            items[selectedIndex].textContent;
+
+                        field.dropdown.style.display = "none";
+
+                        selectedIndex = -1;
+
+                    }
+
+                }
+
+                else if (event.key === "Escape") {
+
+                    field.dropdown.style.display = "none";
+
+                }
+
+            });
+
+        });
+
+
+        function updateActiveItem(items, index) {
+
+            items.forEach((item, i) => {
+
+                item.classList.toggle(
+                    "active",
+                    i === index
+                );
+
+            });
+
+            if (items[index]) {
+
+                items[index].scrollIntoView({
+                    block: "nearest"
+                });
+
+            }
+
+        }
+
+
+        // =====================================
+        // CLOSE DROPDOWNS
+        // =====================================
+
+        document.addEventListener("click", event => {
+
+            locationFields.forEach(field => {
+
+                if (!field.input.parentElement.contains(event.target)) {
+
+                    field.dropdown.style.display = "none";
+
+                }
+
+            });
+
+        });
+
+
+        // =====================================
+        // DATE VALIDATION
+        // =====================================
+
+        const travelDate = document.getElementById("travelDate");
+
+        function getLocalDate() {
+
+            const now = new Date();
+
+            return now.getFullYear() + "-" +
+                String(now.getMonth() + 1).padStart(2, "0") + "-" +
+                String(now.getDate()).padStart(2, "0");
+
+        }
+
+        const today = getLocalDate();
+
+        travelDate.min = today;
+
+
+        // =====================================
+        // SEARCH BUSES
+        // =====================================
+
+        async function searchBuses() {
+
+            const from = document.getElementById("from").value.trim();
+
+            const to = document.getElementById("to").value.trim();
+
+            const date = travelDate.value;
+
+            const results = document.getElementById("busResults");
+
+            const button = document.getElementById("searchButton");
+
+
+            if (!mainDestinations.includes(from) ||
+                !mainDestinations.includes(to)) {
+
+                alert("Please select a main destination from the dropdown.");
+
+                return;
+
+            }
+
+            if (!date) {
+
+                alert("Please select your travel date.");
+
+                return;
+
+            }
+
+            if (from.toLowerCase() === to.toLowerCase()) {
+
+                alert("Source and destination cannot be the same.");
+
+                return;
+
+            }
+
+            if (date < today) {
+
+                alert("Please select today or a future date.");
+
+                return;
+
+            }
+
+
+            results.innerHTML = `
+                <div class="status-message">
+                    Searching scheduled journeys...
+                </div>
+            `;
+
+            button.disabled = true;
+
+            button.textContent = "Searching...";
+
+
+            try {
+
+                const url =
+                    `/api/journeys/search?from=${encodeURIComponent(from)}` +
+                    `&to=${encodeURIComponent(to)}` +
+                    `&date=${encodeURIComponent(date)}`;
+
+
+                const response = await fetch(url);
+
+                if (!response.ok) {
+
+                    throw new Error("Unable to retrieve journey information.");
+
+                }
+
+
+                const buses = await response.json();
+
+
+                if (!Array.isArray(buses) || buses.length === 0) {
+
+                    results.innerHTML = `
+                        <div class="status-message">
+                            No matching scheduled journeys found.
+                            This destination may not have a matching stop
+                            in the current TGSRTC dataset.
+                        </div>
+                    `;
+
+                    return;
+
+                }
+
+
+                results.innerHTML = "";
+
+
+                buses.forEach(bus => {
+
+                    const card = document.createElement("div");
+
+                    card.className = "card bus-card";
+
+
+                    const heading = document.createElement("h3");
+
+                    heading.textContent =
+                        bus.routeName ||
+                        bus.routeLongName ||
+                        bus.tripName ||
+                        "TGSRTC Bus";
+
+                    card.appendChild(heading);
+
+
+                    const fields = [
+
+                        ["Route", bus.routeNumber || bus.routeShortName],
+
+                        ["From", bus.from],
+
+                        ["To", bus.to],
+
+                        ["Departure", bus.departureTime],
+
+                        ["Arrival", bus.arrivalTime],
+
+                        ["Trip", bus.tripName]
+
+                    ];
+
+
+                    fields.forEach(([label, value]) => {
+
+                        if (value !== undefined &&
+                            value !== null &&
+                            value !== "") {
+
+                            const paragraph = document.createElement("p");
+
+                            paragraph.textContent = `${label}: ${value}`;
+
+                            card.appendChild(paragraph);
+
+                        }
+
+                    });
+
+
+                    const service = document.createElement("p");
+
+                    service.textContent = "Scheduled TGSRTC service";
+
+                    service.style.color = "#176b87";
+
+                    service.style.marginTop = "12px";
+
+                    card.appendChild(service);
+
+                    results.appendChild(card);
+
+                });
+
+
+                document.getElementById("results").scrollIntoView({
+                    behavior: "smooth"
+                });
+
+
+            } catch (error) {
+
+                results.innerHTML = "";
+
+                const message = document.createElement("div");
+
+                message.className = "status-message";
+
+                message.textContent = error.message;
+
+                results.appendChild(message);
+
+            } finally {
+
+                button.disabled = false;
+
+                button.textContent = "Search Buses";
+
+            }
+
+        }
+
+    </script>
+
+</body>
+
+</html>

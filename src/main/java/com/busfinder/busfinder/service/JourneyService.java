@@ -5,7 +5,9 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.function.Consumer;
 
 import org.springframework.stereotype.Service;
 
@@ -22,16 +24,9 @@ public class JourneyService {
             String arrivalTime
     ) {}
 
-    private record Trip(
-            String routeId,
-            String serviceId,
-            String tripName
-    ) {}
+    private record Trip(String routeId, String serviceId, String tripName) {}
 
-    private record Route(
-            String number,
-            String name
-    ) {}
+    private record Route(String number, String name) {}
 
     private record CalendarEntry(
             LocalDate start,
@@ -46,72 +41,115 @@ public class JourneyService {
             String arrival
     ) {}
 
-    public List<Journey> search(
-            String from,
-            String to,
-            String date
-    ) {
+    public List<Journey> search(String from, String to, String date) {
 
         LocalDate travelDate = LocalDate.parse(date);
+
+        String fromLower = from.toLowerCase(Locale.ROOT).trim();
+        String toLower = to.toLowerCase(Locale.ROOT).trim();
 
         Map<String, String> stops = loadStops();
         Map<String, Trip> trips = loadTrips();
         Map<String, Route> routes = loadRoutes();
         Map<String, CalendarEntry> calendars = loadCalendar();
 
-        Map<String, List<StopTime>> times = loadStopTimes();
+        Map<String, List<StopTime>> startingTrips = new HashMap<>();
+
+        // First pass: Find starting stops.
+        readStopTimes(line -> {
+            String[] c = csv(line);
+
+            if (c.length < 5) {
+                return;
+            }
+
+            String tripId = c[0];
+            Trip trip = trips.get(tripId);
+
+            if (trip == null ||
+                    !operates(trip.serviceId(), travelDate, calendars)) {
+                return;
+            }
+
+            // Correct GTFS column indexes.
+            String stopId = c[2];
+            String stopName = stops.get(stopId);
+
+            if (stopName == null ||
+                    !stopName.toLowerCase(Locale.ROOT).contains(fromLower)) {
+                return;
+            }
+
+            StopTime stopTime = new StopTime(
+                    stopId,
+                    Integer.parseInt(c[1]),
+                    c[3],
+                    c[4]
+            );
+
+            startingTrips.computeIfAbsent(tripId, k -> new ArrayList<>())
+                    .add(stopTime);
+        });
 
         List<Journey> results = new ArrayList<>();
 
-        String fromLower = from.toLowerCase();
-        String toLower = to.toLowerCase();
+        // Second pass: Find destination stops.
+        readStopTimes(line -> {
+            String[] c = csv(line);
 
-        for (Map.Entry<String, List<StopTime>> entry : times.entrySet()) {
-
-            String tripId = entry.getKey();
-            Trip trip = trips.get(tripId);
-
-            if (trip == null || !operates(trip.serviceId(), travelDate, calendars)) {
-                continue;
+            if (c.length < 5) {
+                return;
             }
 
-            List<StopTime> tripStops = entry.getValue();
+            String tripId = c[0];
 
-            for (StopTime start : tripStops) {
+            List<StopTime> startingStops = startingTrips.get(tripId);
 
-                String startName = stops.get(start.stopId());
+            if (startingStops == null) {
+                return;
+            }
 
-                if (startName == null ||
-                        !startName.toLowerCase().contains(fromLower)) {
+            // Correct GTFS column indexes.
+            String stopId = c[2];
+            String stopName = stops.get(stopId);
+
+            if (stopName == null ||
+                    !stopName.toLowerCase(Locale.ROOT).contains(toLower)) {
+                return;
+            }
+
+            int sequence = Integer.parseInt(c[1]);
+            String arrival = c[4];
+
+            Trip trip = trips.get(tripId);
+
+            if (trip == null) {
+                return;
+            }
+
+            Route route = routes.get(trip.routeId());
+
+            if (route == null) {
+                return;
+            }
+
+            for (StopTime start : startingStops) {
+
+                if (sequence <= start.sequence()) {
                     continue;
                 }
 
-                for (StopTime end : tripStops) {
-
-                    String endName = stops.get(end.stopId());
-
-                    if (endName == null ||
-                            !endName.toLowerCase().contains(toLower) ||
-                            end.sequence() <= start.sequence()) {
-                        continue;
-                    }
-
-                    Route route = routes.get(trip.routeId());
-
-                    if (route != null) {
-                        results.add(new Journey(
-                                route.number(),
-                                route.name(),
-                                trip.tripName(),
-                                startName,
-                                endName,
-                                start.departure(),
-                                end.arrival()
-                        ));
-                    }
-                }
+                results.add(new Journey(
+                        route.number(),
+                        route.name(),
+                        trip.tripName(),
+                        stops.get(start.stopId()),
+                        stopName,
+                        start.departure(),
+                        arrival
+                ));
             }
-        }
+        });
 
         return results;
     }
@@ -121,7 +159,6 @@ public class JourneyService {
             LocalDate date,
             Map<String, CalendarEntry> calendars
     ) {
-
         CalendarEntry calendar = calendars.get(serviceId);
 
         if (calendar == null ||
@@ -136,82 +173,72 @@ public class JourneyService {
     }
 
     private Map<String, String> loadStops() {
-
         Map<String, String> map = new HashMap<>();
 
         readFile("stops.txt", line -> {
             String[] c = csv(line);
-            map.put(c[0], c[1]);
+
+            if (c.length >= 2) {
+                map.put(c[0], c[1]);
+            }
         });
 
         return map;
     }
 
     private Map<String, Trip> loadTrips() {
-
         Map<String, Trip> map = new HashMap<>();
 
         readFile("trips.txt", line -> {
             String[] c = csv(line);
-            map.put(c[1], new Trip(c[0], c[2], c[4]));
+
+            if (c.length >= 5) {
+                map.put(c[1], new Trip(c[0], c[2], c[4]));
+            }
         });
 
         return map;
     }
 
     private Map<String, Route> loadRoutes() {
-
         Map<String, Route> map = new HashMap<>();
 
         readFile("routes.txt", line -> {
             String[] c = csv(line);
-            map.put(c[0], new Route(c[1], c[2]));
+
+            if (c.length >= 3) {
+                map.put(c[0], new Route(c[1], c[2]));
+            }
         });
 
         return map;
     }
 
     private Map<String, CalendarEntry> loadCalendar() {
-
         Map<String, CalendarEntry> map = new HashMap<>();
 
         readFile("calendar.txt", line -> {
             String[] c = csv(line);
 
-            String[] days = Arrays.copyOfRange(c, 3, 10);
+            if (c.length >= 10) {
+                String[] days = Arrays.copyOfRange(c, 3, 10);
 
-            map.put(c[0], new CalendarEntry(
-                    LocalDate.parse(c[1],
-                            java.time.format.DateTimeFormatter.BASIC_ISO_DATE),
-                    LocalDate.parse(c[2],
-                            java.time.format.DateTimeFormatter.BASIC_ISO_DATE),
-                    days
-            ));
+                map.put(c[0], new CalendarEntry(
+                        LocalDate.parse(c[1], DateTimeFormatter.BASIC_ISO_DATE),
+                        LocalDate.parse(c[2], DateTimeFormatter.BASIC_ISO_DATE),
+                        days
+                ));
+            }
         });
 
         return map;
     }
 
-    private Map<String, List<StopTime>> loadStopTimes() {
-
-        Map<String, List<StopTime>> map = new HashMap<>();
-
-        readFile("stop_times.txt", line -> {
-            String[] c = csv(line);
-
-            map.computeIfAbsent(c[0], k -> new ArrayList<>())
-                    .add(new StopTime(
-                            c[2],
-                            Integer.parseInt(c[1]),
-                            c[3],
-                            c[4]
-                    ));
-        });
-
-        return map;
+    private void readStopTimes(Consumer<String> action) {
+        readFile("stop_times.txt", action);
     }
 
-    private void readFile(String filename, java.util.function.Consumer<String> action) {
+    private void readFile(String filename, Consumer<String> action) {
 
         InputStream input = getClass()
                 .getResourceAsStream("/gtfs/" + filename);
@@ -237,13 +264,11 @@ public class JourneyService {
     }
 
     private String[] csv(String line) {
-
         List<String> values = new ArrayList<>();
         StringBuilder value = new StringBuilder();
         boolean quoted = false;
 
         for (char c : line.toCharArray()) {
-
             if (c == '"') {
                 quoted = !quoted;
             } else if (c == ',' && !quoted) {

@@ -507,7 +507,6 @@
 
     </header>
 
-
     <!-- HERO -->
 
     <section class="hero" id="home">
@@ -519,7 +518,6 @@
         </p>
 
     </section>
-
 
     <!-- SEARCH FORM -->
 
@@ -543,7 +541,6 @@
 
         </div>
 
-
         <div class="input-group">
 
             <label for="to">To</label>
@@ -562,7 +559,6 @@
 
         </div>
 
-
         <div class="input-group">
 
             <label for="travelDate">Travel Date</label>
@@ -573,7 +569,6 @@
                 required>
 
         </div>
-
 
         <button
             type="button"
@@ -586,7 +581,6 @@
         </button>
 
     </section>
-
 
     <!-- RESULTS -->
 
@@ -608,7 +602,6 @@
         </p>
 
     </section>
-
 
     <!-- FEATURES -->
 
@@ -637,7 +630,6 @@
 
     </section>
 
-
     <!-- ABOUT -->
 
     <section class="section" id="about">
@@ -655,57 +647,109 @@
 
     </section>
 
-
     <!-- FOOTER -->
 
     <footer>
         <p>© 2026 BusFinder. All rights reserved.</p>
-    </footer>
 
+        <p style="margin-top: 10px;">
+            Designed &amp; Developed by <strong>Praveen Pambala</strong>
+        </p>
+
+        <p style="margin-top: 8px;">
+
+            <a href="https://github.com/praveenyadav-bit"
+               target="_blank" rel="noopener noreferrer"
+               style="color: #36c2cf; text-decoration: none; margin: 0 10px;">
+                GitHub
+            </a>
+
+            <a href="https://www.linkedin.com/in/praveen-pambala-855507351/"
+               target="_blank" rel="noopener noreferrer"
+               style="color: #36c2cf; text-decoration: none; margin: 0 10px;">
+                LinkedIn
+            </a>
+
+        </p>
+    </footer>
 
     <script>
 
         // =====================================
-        // MAIN DESTINATION LIST
+        // MAIN DESTINATIONS + ALL TGSRTC STOPS
         // =====================================
 
         const mainDestinations = [
+            "Ameerpet", "Attapur", "Bachupally", "Banjara Hills",
+            "Bowenpally", "Chandanagar", "Charminar", "Dilsukhnagar",
+            "Financial District", "Gachibowli", "Hafeezpet", "Hayathnagar",
+            "Hitech City", "Hyderabad", "JBS", "Jubilee Hills",
+            "Kachiguda", "Kompally", "Kondapur", "Kukatpally",
+            "LB Nagar", "Madhapur", "Mehdipatnam", "Miyapur",
+            "MGBS", "Nagole", "Nampally", "Patancheru",
+            "Punjagutta", "Secunderabad", "Shamshabad", "SR Nagar", "Uppal"
+        ];
 
-            "Ameerpet",
-            "Attapur",
-            "Bachupally",
-            "Banjara Hills",
-            "Bowenpally",
-            "Chandanagar",
-            "Charminar",
-            "Dilsukhnagar",
-            "Financial District",
-            "Gachibowli",
-            "Hafeezpet",
-            "Hayathnagar",
-            "Hitech City",
-            "Hyderabad",
-            "JBS",
-            "Jubilee Hills",
-            "Kachiguda",
-            "Kompally",
-            "Kondapur",
-            "Kukatpally",
-            "LB Nagar",
-            "Madhapur",
-            "Mehdipatnam",
-            "Miyapur",
-            "MGBS",
-            "Nagole",
-            "Nampally",
-            "Patancheru",
-            "Punjagutta",
-            "Secunderabad",
-            "Shamshabad",
-            "SR Nagar",
-            "Uppal"
+        // Starts with major destinations. The full GTFS stop list is added from /api/stops.
+        let allLocations = [...mainDestinations];
+        let stopsLoaded = false;
 
-        ].sort((a, b) => a.localeCompare(b));
+        function extractStopNames(data) {
+
+            const rows = Array.isArray(data) ? data :
+                (data && Array.isArray(data.stops) ? data.stops :
+                (data && Array.isArray(data.content) ? data.content : []));
+
+            return rows.map(stop => {
+
+                if (typeof stop === "string") return stop.trim();
+
+                if (stop && typeof stop === "object") {
+
+                    return String(
+                        stop.stopName ?? stop.stop_name ?? stop.name ??
+                        stop.stopDesc ?? stop.stop_desc ?? ""
+                    ).trim();
+
+                }
+
+                return "";
+
+            }).filter(Boolean);
+        }
+
+        async function loadAllStops() {
+
+            try {
+
+                const response = await fetch("/api/stops");
+
+                if (!response.ok) {
+                    throw new Error("Stops endpoint returned " + response.status);
+                }
+
+                const data = await response.json();
+
+                const stopNames = extractStopNames(data);
+
+                allLocations = [...new Set([
+                    ...mainDestinations,
+                    ...stopNames
+                ])].sort((a, b) => a.localeCompare(b));
+
+                stopsLoaded = true;
+
+                console.log("Loaded " + stopNames.length + " TGSRTC stops.");
+
+            } catch (error) {
+
+                console.warn("Could not load all TGSRTC stops:", error);
+
+            }
+        }
+
+        // Load all stops once when the page opens.
+        loadAllStops();
 
 
         // =====================================
@@ -726,6 +770,58 @@
 
         ];
 
+        function normaliseLocation(value) {
+
+            return value.toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/[^a-z0-9]/g, "");
+
+        }
+
+        function locationMatches(location, searchText) {
+
+            const lowerName = location.toLowerCase();
+
+            const normalName = normaliseLocation(location);
+
+            const normalSearch = normaliseLocation(searchText);
+
+            if (lowerName.includes(searchText) ||
+                normalName.includes(normalSearch)) {
+
+                return true;
+
+            }
+
+            // Accept common spelling variations for these Hyderabad locations.
+
+            if (normalSearch.includes("jaybheri") &&
+                normalName.includes("jayabheri")) {
+
+                return true;
+
+            }
+
+            const maitrivanamSearch = [
+                "maitrivanam", "maithrivanam", "mithrivanam", "maitriwanam"
+            ];
+
+            const maitrivanamNames = [
+                "maitrivanam", "maithrivanam", "mithrivanam", "maitriwanam"
+            ];
+
+            if (
+                maitrivanamSearch.some(value => normalSearch.includes(value)) &&
+                maitrivanamNames.some(value => normalName.includes(value))
+            ) {
+
+                return true;
+
+            }
+
+            return false;
+        }
 
         function showSuggestions(input, dropdown) {
 
@@ -741,9 +837,24 @@
 
             }
 
-            const matches = mainDestinations.filter(location =>
-                location.toLowerCase().startsWith(searchText)
-            );
+            const matches = allLocations
+                .filter(location => locationMatches(location, searchText))
+                .sort((a, b) => {
+
+                    const aMain = mainDestinations.includes(a) ? 0 : 1;
+
+                    const bMain = mainDestinations.includes(b) ? 0 : 1;
+
+                    if (aMain !== bMain) return aMain - bMain;
+
+                    const aPrefix = a.toLowerCase().startsWith(searchText) ? 0 : 1;
+
+                    const bPrefix = b.toLowerCase().startsWith(searchText) ? 0 : 1;
+
+                    return aPrefix - bPrefix || a.localeCompare(b);
+
+                })
+                .slice(0, 30);
 
             if (matches.length === 0) {
 
@@ -751,7 +862,9 @@
 
                 message.className = "no-suggestion";
 
-                message.textContent = "No matching main destination found.";
+                message.textContent = stopsLoaded
+                    ? "No matching TGSRTC stop found."
+                    : "Loading TGSRTC stops. Please try again in a moment.";
 
                 dropdown.appendChild(message);
 
@@ -954,7 +1067,6 @@
 
             container.appendChild(title);
 
-
             if (!Array.isArray(stops) || stops.length === 0) {
 
                 const message = document.createElement("div");
@@ -970,25 +1082,21 @@
 
             }
 
-
             // Sort stops by their actual sequence.
 
             const orderedStops = [...stops].sort(
                 (a, b) => Number(a.stopSequence) - Number(b.stopSequence)
             );
 
-
             const list = document.createElement("ol");
 
             list.className = "route-stop-list";
-
 
             orderedStops.forEach((stop, index) => {
 
                 const item = document.createElement("li");
 
                 item.className = "route-stop";
-
 
                 if (stop.boardingStop) {
 
@@ -1002,16 +1110,13 @@
 
                 }
 
-
                 const marker = document.createElement("div");
 
                 marker.className = "stop-marker";
 
-
                 const info = document.createElement("div");
 
                 info.className = "stop-info";
-
 
                 const name = document.createElement("span");
 
@@ -1020,16 +1125,13 @@
                 name.textContent =
                     stop.stopName || "Unknown stop";
 
-
                 const time = document.createElement("span");
 
                 time.className = "stop-time";
 
-
                 const arrival = stop.arrivalTime || "";
 
                 const departure = stop.departureTime || "";
-
 
                 if (arrival && departure && arrival !== departure) {
 
@@ -1045,16 +1147,13 @@
 
                 }
 
-
                 info.appendChild(name);
-
 
                 if (time.textContent) {
 
                     info.appendChild(time);
 
                 }
-
 
                 // Boarding stop label.
 
@@ -1070,7 +1169,6 @@
 
                 }
 
-
                 // Destination stop label.
 
                 if (stop.destinationStop) {
@@ -1084,7 +1182,6 @@
                     info.appendChild(label);
 
                 }
-
 
                 // First and final route stops.
 
@@ -1124,7 +1221,6 @@
 
                 }
 
-
                 item.appendChild(marker);
 
                 item.appendChild(info);
@@ -1133,16 +1229,13 @@
 
             });
 
-
             container.appendChild(list);
-
 
             // Route legend.
 
             const legend = document.createElement("div");
 
             legend.className = "route-legend";
-
 
             const legendItems = [
 
@@ -1154,23 +1247,19 @@
 
             ];
 
-
             legendItems.forEach(([dotClass, text]) => {
 
                 const item = document.createElement("div");
 
                 item.className = "legend-item";
 
-
                 const dot = document.createElement("span");
 
                 dot.className = `legend-dot ${dotClass}`;
 
-
                 const label = document.createElement("span");
 
                 label.textContent = text;
-
 
                 item.appendChild(dot);
 
@@ -1179,7 +1268,6 @@
                 legend.appendChild(item);
 
             });
-
 
             container.appendChild(legend);
 
@@ -1217,13 +1305,11 @@
 
             card.setAttribute("aria-expanded", "false");
 
-
             // Bus heading.
 
             const headingRow = document.createElement("div");
 
             headingRow.className = "bus-card-heading";
-
 
             const heading = document.createElement("h3");
 
@@ -1233,20 +1319,17 @@
                 bus.tripName ||
                 "TGSRTC Bus";
 
-
             const icon = document.createElement("span");
 
             icon.className = "expand-icon";
 
             icon.textContent = "⌄";
 
-
             headingRow.appendChild(heading);
 
             headingRow.appendChild(icon);
 
             card.appendChild(headingRow);
-
 
             // Journey information.
 
@@ -1266,7 +1349,6 @@
 
             ];
 
-
             fields.forEach(([label, value]) => {
 
                 if (value !== undefined &&
@@ -1283,7 +1365,6 @@
 
             });
 
-
             const service = document.createElement("p");
 
             service.textContent = "Scheduled TGSRTC service";
@@ -1293,7 +1374,6 @@
             service.style.marginTop = "12px";
 
             card.appendChild(service);
-
 
             // Click hint.
 
@@ -1305,13 +1385,11 @@
 
             card.appendChild(hint);
 
-
             // Complete route stops.
 
             const routeStops = createRouteStops(bus.stops);
 
             card.appendChild(routeStops);
-
 
             // Click to expand or collapse.
 
@@ -1320,7 +1398,6 @@
                 toggleBusCard(card);
 
             });
-
 
             // Keyboard support.
 
@@ -1335,7 +1412,6 @@
                 }
 
             });
-
 
             return card;
 
@@ -1358,16 +1434,13 @@
 
             const button = document.getElementById("searchButton");
 
+            if (!from || !to) {
 
-            if (!mainDestinations.includes(from) ||
-                !mainDestinations.includes(to)) {
-
-                alert("Please select a main destination from the dropdown.");
+                alert("Please enter both starting point and destination.");
 
                 return;
 
             }
-
 
             if (!date) {
 
@@ -1377,7 +1450,6 @@
 
             }
 
-
             if (from.toLowerCase() === to.toLowerCase()) {
 
                 alert("Source and destination cannot be the same.");
@@ -1386,7 +1458,6 @@
 
             }
 
-
             if (date < today) {
 
                 alert("Please select today or a future date.");
@@ -1394,7 +1465,6 @@
                 return;
 
             }
-
 
             results.innerHTML = `
 
@@ -1406,11 +1476,9 @@
 
             `;
 
-
             button.disabled = true;
 
             button.textContent = "Searching...";
-
 
             try {
 
@@ -1419,9 +1487,7 @@
                     `&to=${encodeURIComponent(to)}` +
                     `&date=${encodeURIComponent(date)}`;
 
-
                 const response = await fetch(url);
-
 
                 if (!response.ok) {
 
@@ -1431,9 +1497,7 @@
 
                 }
 
-
                 const buses = await response.json();
-
 
                 if (!Array.isArray(buses) || buses.length === 0) {
 
@@ -1454,9 +1518,7 @@
 
                 }
 
-
                 results.innerHTML = "";
-
 
                 buses.forEach(bus => {
 
@@ -1466,13 +1528,11 @@
 
                 });
 
-
                 document.getElementById("results").scrollIntoView({
 
                     behavior: "smooth"
 
                 });
-
 
             } catch (error) {
 

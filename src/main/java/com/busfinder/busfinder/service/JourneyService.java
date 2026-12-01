@@ -7,7 +7,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.function.Consumer;
 
 import org.springframework.stereotype.Service;
 
@@ -41,10 +40,7 @@ public class JourneyService {
             String tripName
     ) {}
 
-    private record Route(
-            String number,
-            String name
-    ) {}
+    private record Route(String number, String name) {}
 
     private record CalendarEntry(
             LocalDate start,
@@ -59,6 +55,29 @@ public class JourneyService {
             String arrival
     ) {}
 
+    private record Metadata(
+            Map<String, String> stops,
+            Map<String, Route> routes,
+            Map<String, CalendarEntry> calendars
+    ) {}
+
+    private volatile Metadata metadata;
+
+    private Metadata getMetadata() {
+        if (metadata == null) {
+            synchronized (this) {
+                if (metadata == null) {
+                    metadata = new Metadata(
+                            loadStops(),
+                            loadRoutes(),
+                            loadCalendar()
+                    );
+                }
+            }
+        }
+        return metadata;
+    }
+
     public List<Journey> search(String from, String to, String date) {
 
         LocalDate travelDate = LocalDate.parse(date);
@@ -66,171 +85,84 @@ public class JourneyService {
         String fromLower = from.toLowerCase(Locale.ROOT).trim();
         String toLower = to.toLowerCase(Locale.ROOT).trim();
 
-        Map<String, String> stops = loadStops();
-        Map<String, Trip> trips = loadTrips();
-        Map<String, Route> routes = loadRoutes();
-        Map<String, CalendarEntry> calendars = loadCalendar();
+        if (fromLower.isEmpty() || toLower.isEmpty()) {
+            return Collections.emptyList();
+        }
 
-        // Store trips that contain the starting location.
-        Map<String, List<StopTime>> startingTrips = new HashMap<>();
+        Metadata data = getMetadata();
 
-        // First pass: Find trips that operate on the selected date
-        // and contain the starting location.
-        readStopTimes(line -> {
+        Map<String, String> stops = data.stops();
+        Map<String, Route> routes = data.routes();
 
-            String[] c = csv(line);
+        Map<String, Trip> activeTrips =
+                loadActiveTrips(travelDate, data.calendars());
 
-            if (c.length < 5) {
-                return;
-            }
-
-            String tripId = c[0];
-
-            Trip trip = trips.get(tripId);
-
-            if (trip == null ||
-                    !operates(trip.serviceId(), travelDate, calendars)) {
-                return;
-            }
-
-            String stopId = c[2];
-            String stopName = stops.get(stopId);
-
-            if (stopName == null ||
-                    !stopName.toLowerCase(Locale.ROOT).contains(fromLower)) {
-                return;
-            }
-
-            StopTime stopTime = new StopTime(
-                    stopId,
-                    Integer.parseInt(c[1]),
-                    c[3],
-                    c[4]
-            );
-
-            startingTrips.computeIfAbsent(tripId, k -> new ArrayList<>())
-                    .add(stopTime);
-        });
-
-        // Store every stop belonging to the trips found above.
-        Map<String, List<StopTime>> completeTripStops = new HashMap<>();
-
-        // Second pass: Collect all stops for those trips.
-        readStopTimes(line -> {
-
-            String[] c = csv(line);
-
-            if (c.length < 5) {
-                return;
-            }
-
-            String tripId = c[0];
-
-            if (!startingTrips.containsKey(tripId)) {
-                return;
-            }
-
-            StopTime stopTime = new StopTime(
-                    c[2],
-                    Integer.parseInt(c[1]),
-                    c[3],
-                    c[4]
-            );
-
-            completeTripStops.computeIfAbsent(tripId, k -> new ArrayList<>())
-                    .add(stopTime);
-        });
+        if (activeTrips.isEmpty()) {
+            return Collections.emptyList();
+        }
 
         List<Journey> results = new ArrayList<>();
 
-        // Find journeys that go from the starting location
-        // to the destination location.
-        for (String tripId : startingTrips.keySet()) {
+        final String[] currentTripId = {null};
+        final List<StopTime> currentStops = new ArrayList<>();
 
-            List<StopTime> startingStops = startingTrips.get(tripId);
+        readFile("stop_times.txt", line -> {
 
-            List<StopTime> allStops = completeTripStops.get(tripId);
+            String[] c = csv(line);
 
-            if (allStops == null) {
-                continue;
+            if (c.length < 5) {
+                return;
             }
 
-            Trip trip = trips.get(tripId);
+            String tripId = c[0];
 
-            if (trip == null) {
-                continue;
+            if (currentTripId[0] != null &&
+                    !currentTripId[0].equals(tripId)) {
+
+                processTrip(
+                        currentTripId[0],
+                        currentStops,
+                        activeTrips,
+                        stops,
+                        routes,
+                        fromLower,
+                        toLower,
+                        results
+                );
+
+                currentStops.clear();
             }
 
-            Route route = routes.get(trip.routeId());
+            currentTripId[0] = tripId;
 
-            if (route == null) {
-                continue;
+            if (!activeTrips.containsKey(tripId)) {
+                return;
             }
 
-            allStops.sort(Comparator.comparingInt(StopTime::sequence));
-
-            // Find all destination stops in this trip.
-            for (StopTime destination : allStops) {
-
-                String destinationName = stops.get(destination.stopId());
-
-                if (destinationName == null ||
-                        !destinationName.toLowerCase(Locale.ROOT)
-                                .contains(toLower)) {
-                    continue;
-                }
-
-                // Match destination with the correct starting stop.
-                for (StopTime start : startingStops) {
-
-                    if (destination.sequence() <= start.sequence()) {
-                        continue;
-                    }
-
-                    String startName = stops.get(start.stopId());
-
-                    if (startName == null) {
-                        continue;
-                    }
-
-                    // Build the complete ordered stop list.
-                    List<Stop> journeyStops = new ArrayList<>();
-
-                    for (StopTime stopTime : allStops) {
-
-                        String stopName = stops.get(stopTime.stopId());
-
-                        if (stopName == null) {
-                            continue;
-                        }
-
-                        journeyStops.add(new Stop(
-                                stopTime.stopId(),
-                                stopName,
-                                stopTime.sequence(),
-                                stopTime.arrival(),
-                                stopTime.departure(),
-                                stopTime.sequence() == start.sequence(),
-                                stopTime.sequence() == destination.sequence()
-                        ));
-                    }
-
-                    // Add the journey result.
-                    results.add(new Journey(
-                            route.number(),
-                            route.name(),
-                            trip.tripName(),
-                            startName,
-                            destinationName,
-                            start.departure(),
-                            destination.arrival(),
-                            journeyStops
-                    ));
-                }
+            try {
+                currentStops.add(new StopTime(
+                        c[2],
+                        Integer.parseInt(c[1]),
+                        c[3],
+                        c[4]
+                ));
+            } catch (NumberFormatException ignored) {
             }
+        });
+
+        if (currentTripId[0] != null && !currentStops.isEmpty()) {
+            processTrip(
+                    currentTripId[0],
+                    currentStops,
+                    activeTrips,
+                    stops,
+                    routes,
+                    fromLower,
+                    toLower,
+                    results
+            );
         }
 
-        // Sort journeys by departure time.
         results.sort(
                 Comparator.comparing(Journey::departureTime)
         );
@@ -238,23 +170,176 @@ public class JourneyService {
         return results;
     }
 
-    private boolean operates(
-            String serviceId,
+    private void processTrip(
+            String tripId,
+            List<StopTime> tripStops,
+            Map<String, Trip> activeTrips,
+            Map<String, String> stops,
+            Map<String, Route> routes,
+            String fromLower,
+            String toLower,
+            List<Journey> results
+    ) {
+
+        Trip trip = activeTrips.get(tripId);
+
+        if (trip == null || tripStops.isEmpty()) {
+            return;
+        }
+
+        Route route = routes.get(trip.routeId());
+
+        if (route == null) {
+            return;
+        }
+
+        tripStops.sort(
+                Comparator.comparingInt(StopTime::sequence)
+        );
+
+        List<Integer> startingIndexes = new ArrayList<>();
+        List<Integer> destinationIndexes = new ArrayList<>();
+
+        for (int i = 0; i < tripStops.size(); i++) {
+
+            StopTime stopTime = tripStops.get(i);
+
+            String stopName = stops.get(stopTime.stopId());
+
+            if (stopName == null) {
+                continue;
+            }
+
+            String lowerName = stopName.toLowerCase(Locale.ROOT);
+
+            // Ignore everything after "Twd" (Towards).
+            int twdIndex = lowerName.indexOf(" twd ");
+
+            if (twdIndex >= 0) {
+                lowerName = lowerName.substring(0, twdIndex).trim();
+            }
+
+            if (lowerName.contains(fromLower)) {
+                startingIndexes.add(i);
+            }
+
+            if (lowerName.contains(toLower)) {
+                destinationIndexes.add(i);
+            }
+        }
+
+        if (startingIndexes.isEmpty() ||
+                destinationIndexes.isEmpty()) {
+            return;
+        }
+
+        List<Stop> completeStops = new ArrayList<>(tripStops.size());
+
+        for (StopTime stopTime : tripStops) {
+
+            String stopName = stops.get(stopTime.stopId());
+
+            if (stopName == null) {
+                continue;
+            }
+
+            completeStops.add(new Stop(
+                    stopTime.stopId(),
+                    stopName,
+                    stopTime.sequence(),
+                    stopTime.arrival(),
+                    stopTime.departure(),
+                    false,
+                    false
+            ));
+        }
+
+        for (int startIndex : startingIndexes) {
+
+            StopTime start = tripStops.get(startIndex);
+            String startName = stops.get(start.stopId());
+
+            for (int destinationIndex : destinationIndexes) {
+
+                StopTime destination = tripStops.get(destinationIndex);
+
+                if (destination.sequence() <= start.sequence()) {
+                    continue;
+                }
+
+                String destinationName =
+                        stops.get(destination.stopId());
+
+                if (destinationName == null) {
+                    continue;
+                }
+
+                List<Stop> journeyStops =
+                        new ArrayList<>(completeStops.size());
+
+                for (Stop stop : completeStops) {
+
+                    journeyStops.add(new Stop(
+                            stop.stopId(),
+                            stop.stopName(),
+                            stop.stopSequence(),
+                            stop.arrivalTime(),
+                            stop.departureTime(),
+                            stop.stopSequence() == start.sequence(),
+                            stop.stopSequence() == destination.sequence()
+                    ));
+                }
+
+                results.add(new Journey(
+                        route.number(),
+                        route.name(),
+                        trip.tripName(),
+                        startName,
+                        destinationName,
+                        start.departure(),
+                        destination.arrival(),
+                        journeyStops
+                ));
+            }
+        }
+    }
+
+    private Map<String, Trip> loadActiveTrips(
             LocalDate date,
             Map<String, CalendarEntry> calendars
     ) {
 
-        CalendarEntry calendar = calendars.get(serviceId);
+        Map<String, Trip> map = new HashMap<>();
 
-        if (calendar == null ||
-                date.isBefore(calendar.start()) ||
-                date.isAfter(calendar.end())) {
-            return false;
-        }
+        readFile("trips.txt", line -> {
 
-        int day = date.getDayOfWeek().getValue();
+            String[] c = csv(line);
 
-        return calendar.days()[day - 1].equals("1");
+            if (c.length < 5) {
+                return;
+            }
+
+            CalendarEntry calendar = calendars.get(c[2]);
+
+            if (calendar == null ||
+                    date.isBefore(calendar.start()) ||
+                    date.isAfter(calendar.end())) {
+                return;
+            }
+
+            int day = date.getDayOfWeek().getValue();
+
+            if (!calendar.days()[day - 1].equals("1")) {
+                return;
+            }
+
+            map.put(
+                    c[1],
+                    new Trip(c[0], c[2], c[4])
+            );
+        });
+
+        return map;
     }
 
     private Map<String, String> loadStops() {
@@ -267,25 +352,6 @@ public class JourneyService {
 
             if (c.length >= 2) {
                 map.put(c[0], c[1]);
-            }
-        });
-
-        return map;
-    }
-
-    private Map<String, Trip> loadTrips() {
-
-        Map<String, Trip> map = new HashMap<>();
-
-        readFile("trips.txt", line -> {
-
-            String[] c = csv(line);
-
-            if (c.length >= 5) {
-                map.put(
-                        c[1],
-                        new Trip(c[0], c[2], c[4])
-                );
             }
         });
 
@@ -343,14 +409,9 @@ public class JourneyService {
         return map;
     }
 
-    private void readStopTimes(Consumer<String> action) {
-
-        readFile("stop_times.txt", action);
-    }
-
     private void readFile(
             String filename,
-            Consumer<String> action
+            java.util.function.Consumer<String> action
     ) {
 
         InputStream input = getClass()
@@ -364,9 +425,10 @@ public class JourneyService {
                 new InputStreamReader(
                         input,
                         StandardCharsets.UTF_8
-                ))) {
+                ),
+                65536
+        )) {
 
-            // Skip CSV header.
             reader.readLine();
 
             String line;
@@ -388,30 +450,39 @@ public class JourneyService {
 
         List<String> values = new ArrayList<>();
 
-        StringBuilder value = new StringBuilder();
-
+        int start = 0;
         boolean quoted = false;
 
-        for (char c : line.toCharArray()) {
+        for (int i = 0; i < line.length(); i++) {
 
-            if (c == '"') {
+            char ch = line.charAt(i);
 
+            if (ch == '"') {
                 quoted = !quoted;
+            } else if (ch == ',' && !quoted) {
 
-            } else if (c == ',' && !quoted) {
-
-                values.add(value.toString());
-
-                value.setLength(0);
-
-            } else {
-
-                value.append(c);
+                values.add(cleanCsvValue(line.substring(start, i)));
+                start = i + 1;
             }
         }
 
-        values.add(value.toString());
+        values.add(cleanCsvValue(line.substring(start)));
 
         return values.toArray(new String[0]);
+    }
+
+    private String cleanCsvValue(String value) {
+
+        value = value.trim();
+
+        if (value.length() >= 2 &&
+                value.startsWith("\"") &&
+                value.endsWith("\"")) {
+
+            value = value.substring(1, value.length() - 1);
+            value = value.replace("\"\"", "\"");
+        }
+
+        return value;
     }
 }

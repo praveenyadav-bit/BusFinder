@@ -128,7 +128,7 @@
             cursor: not-allowed;
         }
 
-        /* MAIN DESTINATION DROPDOWN */
+        /* AUTOCOMPLETE */
 
         .autocomplete-container {
             position: relative;
@@ -220,8 +220,213 @@
             color: #555;
         }
 
+        /* EXPANDABLE BUS CARD */
+
         .bus-card {
             border-left: 5px solid #00a6a6;
+            cursor: pointer;
+            transition: box-shadow 0.2s, transform 0.2s;
+            margin-bottom: 20px;
+        }
+
+        .bus-card:hover {
+            box-shadow: 0 6px 20px rgba(0,0,0,0.12);
+            transform: translateY(-2px);
+        }
+
+        .bus-card:focus-visible {
+            outline: 3px solid #36c2cf;
+            outline-offset: 3px;
+        }
+
+        .bus-card-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .expand-icon {
+            font-size: 22px;
+            color: #176b87;
+            transition: transform 0.25s;
+        }
+
+        .bus-card.expanded .expand-icon {
+            transform: rotate(180deg);
+        }
+
+        .click-hint {
+            font-size: 12px;
+            color: #888;
+            margin-top: 12px;
+        }
+
+        /* ROUTE STOPS */
+
+        .route-stops {
+            display: none;
+            margin-top: 25px;
+            padding: 22px;
+            background: #f7fafc;
+            border-radius: 10px;
+            border-top: 1px solid #e2e8f0;
+        }
+
+        .bus-card.expanded .route-stops {
+            display: block;
+        }
+
+        .route-stops h4 {
+            color: #102a43;
+            font-size: 17px;
+            margin-bottom: 20px;
+        }
+
+        .route-stop-list {
+            list-style: none;
+            position: relative;
+            padding-left: 5px;
+        }
+
+        .route-stop {
+            position: relative;
+            display: flex;
+            align-items: flex-start;
+            gap: 15px;
+            padding-bottom: 22px;
+            min-height: 45px;
+        }
+
+        .route-stop:last-child {
+            padding-bottom: 0;
+        }
+
+        .stop-marker {
+            width: 15px;
+            height: 15px;
+            border: 3px solid #176b87;
+            background: white;
+            border-radius: 50%;
+            flex-shrink: 0;
+            margin-top: 3px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .route-stop:not(:last-child)::after {
+            content: "";
+            position: absolute;
+            left: 6px;
+            top: 17px;
+            height: calc(100% - 17px);
+            width: 2px;
+            background: #b8cbd5;
+        }
+
+        .stop-info {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .stop-name {
+            color: #333;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .stop-time {
+            font-size: 12px;
+            color: #777;
+        }
+
+        .stop-label {
+            display: inline-block;
+            width: fit-content;
+            padding: 4px 9px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: bold;
+            margin-top: 3px;
+        }
+
+        /* BOARDING STOP */
+
+        .boarding-stop .stop-marker {
+            border-color: #16a34a;
+            background: #16a34a;
+        }
+
+        .boarding-stop .stop-name {
+            color: #15803d;
+            font-weight: bold;
+        }
+
+        .boarding-stop .stop-label {
+            background: #dcfce7;
+            color: #15803d;
+        }
+
+        /* DESTINATION STOP */
+
+        .destination-stop .stop-marker {
+            border-color: #dc2626;
+            background: #dc2626;
+        }
+
+        .destination-stop .stop-name {
+            color: #dc2626;
+            font-weight: bold;
+        }
+
+        .destination-stop .stop-label {
+            background: #fee2e2;
+            color: #b91c1c;
+        }
+
+        .route-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 18px;
+            margin-top: 22px;
+            padding-top: 15px;
+            border-top: 1px solid #e2e8f0;
+            font-size: 12px;
+            color: #555;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+
+        .boarding-dot {
+            background: #16a34a;
+        }
+
+        .destination-dot {
+            background: #dc2626;
+        }
+
+        .regular-dot {
+            background: #176b87;
+        }
+
+        .no-stops {
+            color: #b45309;
+            background: #fffbeb;
+            padding: 15px;
+            border-radius: 6px;
+            font-size: 13px;
         }
 
         .notice {
@@ -266,6 +471,18 @@
                 grid-template-columns: 1fr;
                 margin-left: 15px;
                 margin-right: 15px;
+            }
+
+            .section {
+                padding: 35px 15px;
+            }
+
+            .bus-card {
+                padding: 18px;
+            }
+
+            .route-stops {
+                padding: 15px;
             }
         }
     </style>
@@ -487,6 +704,7 @@
             "Shamshabad",
             "SR Nagar",
             "Uppal"
+
         ].sort((a, b) => a.localeCompare(b));
 
 
@@ -721,6 +939,410 @@
 
 
         // =====================================
+        // CREATE ROUTE STOP LIST
+        // =====================================
+
+        function createRouteStops(stops) {
+
+            const container = document.createElement("div");
+
+            container.className = "route-stops";
+
+            const title = document.createElement("h4");
+
+            title.textContent = "Complete Bus Route";
+
+            container.appendChild(title);
+
+
+            if (!Array.isArray(stops) || stops.length === 0) {
+
+                const message = document.createElement("div");
+
+                message.className = "no-stops";
+
+                message.textContent =
+                    "Stop information is not available for this journey.";
+
+                container.appendChild(message);
+
+                return container;
+
+            }
+
+
+            // Sort stops by their actual sequence.
+
+            const orderedStops = [...stops].sort(
+                (a, b) => Number(a.stopSequence) - Number(b.stopSequence)
+            );
+
+
+            const list = document.createElement("ol");
+
+            list.className = "route-stop-list";
+
+
+            orderedStops.forEach((stop, index) => {
+
+                const item = document.createElement("li");
+
+                item.className = "route-stop";
+
+
+                if (stop.boardingStop) {
+
+                    item.classList.add("boarding-stop");
+
+                }
+
+                if (stop.destinationStop) {
+
+                    item.classList.add("destination-stop");
+
+                }
+
+
+                const marker = document.createElement("div");
+
+                marker.className = "stop-marker";
+
+
+                const info = document.createElement("div");
+
+                info.className = "stop-info";
+
+
+                const name = document.createElement("span");
+
+                name.className = "stop-name";
+
+                name.textContent =
+                    stop.stopName || "Unknown stop";
+
+
+                const time = document.createElement("span");
+
+                time.className = "stop-time";
+
+
+                const arrival = stop.arrivalTime || "";
+
+                const departure = stop.departureTime || "";
+
+
+                if (arrival && departure && arrival !== departure) {
+
+                    time.textContent =
+                        `Arrival: ${arrival} | Departure: ${departure}`;
+
+                }
+
+                else if (departure || arrival) {
+
+                    time.textContent =
+                        `Time: ${departure || arrival}`;
+
+                }
+
+
+                info.appendChild(name);
+
+
+                if (time.textContent) {
+
+                    info.appendChild(time);
+
+                }
+
+
+                // Boarding stop label.
+
+                if (stop.boardingStop) {
+
+                    const label = document.createElement("span");
+
+                    label.className = "stop-label";
+
+                    label.textContent = "YOUR BOARDING STOP";
+
+                    info.appendChild(label);
+
+                }
+
+
+                // Destination stop label.
+
+                if (stop.destinationStop) {
+
+                    const label = document.createElement("span");
+
+                    label.className = "stop-label";
+
+                    label.textContent = "YOUR DESTINATION";
+
+                    info.appendChild(label);
+
+                }
+
+
+                // First and final route stops.
+
+                if (index === 0 &&
+                    !stop.boardingStop &&
+                    !stop.destinationStop) {
+
+                    const label = document.createElement("span");
+
+                    label.className = "stop-label";
+
+                    label.style.background = "#dbeafe";
+
+                    label.style.color = "#1d4ed8";
+
+                    label.textContent = "ROUTE START";
+
+                    info.appendChild(label);
+
+                }
+
+                if (index === orderedStops.length - 1 &&
+                    !stop.boardingStop &&
+                    !stop.destinationStop) {
+
+                    const label = document.createElement("span");
+
+                    label.className = "stop-label";
+
+                    label.style.background = "#e0e7ff";
+
+                    label.style.color = "#4338ca";
+
+                    label.textContent = "ROUTE END";
+
+                    info.appendChild(label);
+
+                }
+
+
+                item.appendChild(marker);
+
+                item.appendChild(info);
+
+                list.appendChild(item);
+
+            });
+
+
+            container.appendChild(list);
+
+
+            // Route legend.
+
+            const legend = document.createElement("div");
+
+            legend.className = "route-legend";
+
+
+            const legendItems = [
+
+                ["boarding-dot", "Your boarding stop"],
+
+                ["destination-dot", "Your destination"],
+
+                ["regular-dot", "Other bus stops"]
+
+            ];
+
+
+            legendItems.forEach(([dotClass, text]) => {
+
+                const item = document.createElement("div");
+
+                item.className = "legend-item";
+
+
+                const dot = document.createElement("span");
+
+                dot.className = `legend-dot ${dotClass}`;
+
+
+                const label = document.createElement("span");
+
+                label.textContent = text;
+
+
+                item.appendChild(dot);
+
+                item.appendChild(label);
+
+                legend.appendChild(item);
+
+            });
+
+
+            container.appendChild(legend);
+
+            return container;
+
+        }
+
+
+        // =====================================
+        // EXPAND / COLLAPSE BUS CARD
+        // =====================================
+
+        function toggleBusCard(card) {
+
+            const expanded = card.classList.toggle("expanded");
+
+            card.setAttribute("aria-expanded", String(expanded));
+
+        }
+
+
+        // =====================================
+        // CREATE BUS RESULT CARD
+        // =====================================
+
+        function createBusCard(bus) {
+
+            const card = document.createElement("div");
+
+            card.className = "card bus-card";
+
+            card.setAttribute("role", "button");
+
+            card.setAttribute("tabindex", "0");
+
+            card.setAttribute("aria-expanded", "false");
+
+
+            // Bus heading.
+
+            const headingRow = document.createElement("div");
+
+            headingRow.className = "bus-card-heading";
+
+
+            const heading = document.createElement("h3");
+
+            heading.textContent =
+                bus.routeName ||
+                bus.routeLongName ||
+                bus.tripName ||
+                "TGSRTC Bus";
+
+
+            const icon = document.createElement("span");
+
+            icon.className = "expand-icon";
+
+            icon.textContent = "⌄";
+
+
+            headingRow.appendChild(heading);
+
+            headingRow.appendChild(icon);
+
+            card.appendChild(headingRow);
+
+
+            // Journey information.
+
+            const fields = [
+
+                ["Route", bus.routeNumber || bus.routeShortName],
+
+                ["From", bus.from],
+
+                ["To", bus.to],
+
+                ["Departure", bus.departureTime],
+
+                ["Arrival", bus.arrivalTime],
+
+                ["Trip", bus.tripName]
+
+            ];
+
+
+            fields.forEach(([label, value]) => {
+
+                if (value !== undefined &&
+                    value !== null &&
+                    value !== "") {
+
+                    const paragraph = document.createElement("p");
+
+                    paragraph.textContent = `${label}: ${value}`;
+
+                    card.appendChild(paragraph);
+
+                }
+
+            });
+
+
+            const service = document.createElement("p");
+
+            service.textContent = "Scheduled TGSRTC service";
+
+            service.style.color = "#176b87";
+
+            service.style.marginTop = "12px";
+
+            card.appendChild(service);
+
+
+            // Click hint.
+
+            const hint = document.createElement("p");
+
+            hint.className = "click-hint";
+
+            hint.textContent = "Click anywhere on this bus card to view all stops";
+
+            card.appendChild(hint);
+
+
+            // Complete route stops.
+
+            const routeStops = createRouteStops(bus.stops);
+
+            card.appendChild(routeStops);
+
+
+            // Click to expand or collapse.
+
+            card.addEventListener("click", () => {
+
+                toggleBusCard(card);
+
+            });
+
+
+            // Keyboard support.
+
+            card.addEventListener("keydown", event => {
+
+                if (event.key === "Enter" || event.key === " ") {
+
+                    event.preventDefault();
+
+                    toggleBusCard(card);
+
+                }
+
+            });
+
+
+            return card;
+
+        }
+
+
+        // =====================================
         // SEARCH BUSES
         // =====================================
 
@@ -746,6 +1368,7 @@
 
             }
 
+
             if (!date) {
 
                 alert("Please select your travel date.");
@@ -754,6 +1377,7 @@
 
             }
 
+
             if (from.toLowerCase() === to.toLowerCase()) {
 
                 alert("Source and destination cannot be the same.");
@@ -761,6 +1385,7 @@
                 return;
 
             }
+
 
             if (date < today) {
 
@@ -772,10 +1397,15 @@
 
 
             results.innerHTML = `
+
                 <div class="status-message">
+
                     Searching scheduled journeys...
+
                 </div>
+
             `;
+
 
             button.disabled = true;
 
@@ -792,9 +1422,12 @@
 
                 const response = await fetch(url);
 
+
                 if (!response.ok) {
 
-                    throw new Error("Unable to retrieve journey information.");
+                    throw new Error(
+                        `Unable to retrieve journey information. Server status: ${response.status}`
+                    );
 
                 }
 
@@ -805,11 +1438,16 @@
                 if (!Array.isArray(buses) || buses.length === 0) {
 
                     results.innerHTML = `
+
                         <div class="status-message">
+
                             No matching scheduled journeys found.
+
                             This destination may not have a matching stop
                             in the current TGSRTC dataset.
+
                         </div>
+
                     `;
 
                     return;
@@ -822,65 +1460,7 @@
 
                 buses.forEach(bus => {
 
-                    const card = document.createElement("div");
-
-                    card.className = "card bus-card";
-
-
-                    const heading = document.createElement("h3");
-
-                    heading.textContent =
-                        bus.routeName ||
-                        bus.routeLongName ||
-                        bus.tripName ||
-                        "TGSRTC Bus";
-
-                    card.appendChild(heading);
-
-
-                    const fields = [
-
-                        ["Route", bus.routeNumber || bus.routeShortName],
-
-                        ["From", bus.from],
-
-                        ["To", bus.to],
-
-                        ["Departure", bus.departureTime],
-
-                        ["Arrival", bus.arrivalTime],
-
-                        ["Trip", bus.tripName]
-
-                    ];
-
-
-                    fields.forEach(([label, value]) => {
-
-                        if (value !== undefined &&
-                            value !== null &&
-                            value !== "") {
-
-                            const paragraph = document.createElement("p");
-
-                            paragraph.textContent = `${label}: ${value}`;
-
-                            card.appendChild(paragraph);
-
-                        }
-
-                    });
-
-
-                    const service = document.createElement("p");
-
-                    service.textContent = "Scheduled TGSRTC service";
-
-                    service.style.color = "#176b87";
-
-                    service.style.marginTop = "12px";
-
-                    card.appendChild(service);
+                    const card = createBusCard(bus);
 
                     results.appendChild(card);
 
@@ -888,7 +1468,9 @@
 
 
                 document.getElementById("results").scrollIntoView({
+
                     behavior: "smooth"
+
                 });
 
 
